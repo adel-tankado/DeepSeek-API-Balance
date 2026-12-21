@@ -8,7 +8,7 @@ A plugin for [OpenCode Desktop](https://opencode.ai) that shows two pills above 
 
 ![Gauge states by balance, the moon and the flame](images/icons.png)
 
-- **Gauge**: your balance in USD. It is gold from $10, light blue from $5, green from $3, orange from $1.50 and red below that. It is full from $5, three quarters full from $3.75, half full from $2.50, a quarter full from $1.25 and empty below that.
+- **Gauge**: your balance in USD. By default it is gold from $10, light blue from $5, green from $3, orange from $1.50 and red below that. It is full from $5, three quarters full from $3.75, half full from $2.50, a quarter full from $1.25 and empty below that. You can change these: see [Settings](#settings).
 - **Moon**: low rate. DeepSeek's off-peak prices apply until the time shown.
 - **Flame**: high rate. DeepSeek's peak prices (×2) apply until the time shown.
 
@@ -22,6 +22,30 @@ Where the pills sit above the message box is set by OpenCode, not by this plugin
 - **Rate pill** opens China's official holiday schedule on gov.cn (in Chinese). The plugin takes its holiday dates from it.
 
 Hover a pill for details. The balance also refreshes every minute and after every model run.
+
+## Settings
+
+You can change where the gauge turns each colour and from what balance it is full, in USD:
+
+| Setting | Option key | Default |
+|---|---|---|
+| Orange from | `orange` | 1.5 |
+| Green from | `green` | 3 |
+| Light blue from | `lightBlue` | 5 |
+| Gold from | `gold` | 10 |
+| Full gauge from | `full` | 5 |
+
+Set them in either place:
+
+- In OpenCode: **Settings → DeepSeek API Balance**. Changes apply at once.
+- In `~/.config/opencode/opencode.json`, as the plugin's options. Write the plugin as an object instead of a plain path, then restart OpenCode:
+  ```json
+  "plugins": [
+    { "package": "/home/you/opencode-plugins/DeepSeek-API-Balance", "options": { "gold": 100 } }
+  ]
+  ```
+
+A value on the settings page wins; an empty field there uses `opencode.json`, then the default. The colours must go up from orange to gold. Until they do, the field turns red and the gauge keeps its last good settings. OpenCode 2.5.1 reads only `opencode.json`. The legend above shows the defaults.
 
 ## Install
 

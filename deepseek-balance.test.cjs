@@ -1,7 +1,8 @@
 // node deepseek-balance.test.cjs: checks the plugin's pure part (key choice, the pills, the price period, the icons).
 const assert = require("node:assert");
 const fs = require("node:fs");
-const { pickKey, view, fail, gaugeIcon, balancePill, ratePill, nextPeakEdge, icons, CN_HOLIDAYS, HOLIDAYS_URL } = require("./balance");
+const { pickKey, view, fail, gaugeIcon, limits, SETTINGS, balancePill, ratePill, nextPeakEdge, icons, CN_HOLIDAYS, HOLIDAYS_URL } =
+    require("./balance");
 
 // The 2.5 file carries a copy of balance.js's helpers: they must not drift apart.
 const helpers = (file, end) => {
@@ -98,6 +99,22 @@ assert.strictEqual(view(twoCurrencies).label, "¥0.50 · $4.20");
 assert.strictEqual(view(twoCurrencies).icon, "gauge-green-75");
 assert.match(view(twoCurrencies).title, /Not enough balance/);
 assert.doesNotMatch(view(documented).title, /Not enough balance/);
+
+// Settings: the settings page beats opencode.json, which beats the defaults, key by key; anything bad keeps nothing.
+assert.deepStrictEqual(SETTINGS.map((s) => s.key), ["orange", "green", "lightBlue", "gold", "full"]);
+assert.deepStrictEqual(limits([]), { value: { orange: 1.5, green: 3, lightBlue: 5, gold: 10, full: 5 }, bad: [] });
+assert.deepStrictEqual(limits([{ gold: "100" }, { gold: 50, full: 20 }]).value, { orange: 1.5, green: 3, lightBlue: 5, gold: 100, full: 20 });
+assert.strictEqual(limits([{ orange: " 2,5 " }]).value.orange, 2.5);
+assert.strictEqual(limits([{ gold: "  " }, { gold: 30 }]).value.gold, 30);
+assert.deepStrictEqual(limits([{ gold: "lots" }]), { value: null, bad: ["gold"] });
+assert.deepStrictEqual(limits([{ full: "0" }]).bad, ["full"]);
+assert.deepStrictEqual(limits([{ orange: -1 }]).bad, ["orange"]);
+assert.deepStrictEqual(limits([{ green: "20" }]).bad, ["green", "lightBlue"]);
+const rich = limits([{ gold: 100, full: 50 }]).value;
+assert.strictEqual(gaugeIcon(25, rich), "gauge-blue-50");
+assert.strictEqual(gaugeIcon(60, rich), "gauge-blue-100");
+assert.strictEqual(gaugeIcon(100, rich), "gauge-gold-100");
+assert.strictEqual(view(one("USD", "60"), rich).icon, "gauge-blue-100");
 
 assert.deepStrictEqual(view({ balance_infos: [] }), fail("DeepSeek returned no balance"));
 assert.deepStrictEqual(view(undefined), fail("DeepSeek returned no balance"));
@@ -196,6 +213,7 @@ async function legacy() {
     const opened = [];
     const ctx = {
         system: { openExternal: (url) => opened.push(url) },
+        options: { gold: 6 }, // from opencode.json: gold from $6 instead of $10
         add: (registry, spec) => {
             assert.strictEqual(registry, "ComposerPill");
             pills[spec.id] = spec;
@@ -242,7 +260,7 @@ async function legacy() {
     answer = { ok: true, status: 200, json: async () => one("USD", "7") };
     handlers["session.execution.succeeded"]();
     await settle();
-    assert.deepStrictEqual([pills.balance.show().label, pills.balance.show().icon], ["$7.00", "deepseek-balance:gauge-blue-100"]);
+    assert.deepStrictEqual([pills.balance.show().label, pills.balance.show().icon], ["$7.00", "deepseek-balance:gauge-gold-100"]);
 
     answer = { ok: false, status: 401, json: async () => ({}) };
     handlers["session.execution.failed"]();
