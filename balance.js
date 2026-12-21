@@ -25,16 +25,37 @@ const CN_HOLIDAYS = [
     "2027-09-15",
     "2027-10-01", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07",
 ];
-// The gauge's colour by USD balance: red under $1.5, orange under $3, green under $5, light blue under $10, gold from $10.
-const BALANCE_COLORS = [
-    [1.5, "red", "#E5484D"],
-    [3, "orange", "#F2711C"],
-    [5, "green", "#2FA36B"],
-    [10, "blue", "#36B3F0"],
-    [Infinity, "gold", "#F5B400"],
+// The gauge's colours from the lowest balance to the highest.
+const COLORS = [
+    ["red", "#E5484D"],
+    ["orange", "#F2711C"],
+    ["green", "#2FA36B"],
+    ["blue", "#36B3F0"],
+    ["gold", "#F5B400"],
 ];
-// The gauge is full from $5 and drops a quarter at a time below that.
-const FULL_USD = 5;
+// What the user can change, in USD: where each colour after red starts, and from what balance the gauge is full.
+const SETTINGS = [
+    {
+        key: "orange",
+        title: "Orange from",
+        description: "The balance in USD from which the gauge turns orange. Below it, it is red.",
+        value: 1.5,
+    },
+    { key: "green", title: "Green from", description: "The balance in USD from which the gauge turns green.", value: 3 },
+    {
+        key: "lightBlue",
+        title: "Light blue from",
+        description: "The balance in USD from which the gauge turns light blue.",
+        value: 5,
+    },
+    { key: "gold", title: "Gold from", description: "The balance in USD from which the gauge turns gold.", value: 10 },
+    {
+        key: "full",
+        title: "Full gauge from",
+        description: "The balance in USD from which the gauge is full. Below it, it drops a quarter at a time.",
+        value: 5,
+    },
+];
 const LEVELS = [0, 25, 50, 75, 100];
 // Fixed colours, as the theme's own colours vary: a light green moon, a light orange flame.
 const MOON =
@@ -68,16 +89,41 @@ function fail(reason) {
     return { label: "DeepSeek —", title: `DeepSeek API balance unavailable: ${reason}.`, icon: "gauge" };
 }
 
-// The gauge for a USD balance: "gauge-<colour>-<percent full>", or the plain "gauge" without one.
-function gaugeIcon(usd) {
+// The settings from `layers`, the first layer with a value winning key by key (the settings page, then
+// opencode.json), over the defaults: { value, bad }. A value is a number of USD, with a dot or a comma; the colours must
+// go up and the gauge be full above 0. While they don't, `value` is null and `bad` names the keys at fault.
+function limits(layers) {
+    const value = /** @type {Record<string, number>} */ ({});
+    const bad = [];
+    for (const setting of SETTINGS) {
+        value[setting.key] = setting.value;
+        const raw = layers.map((layer) => layer && layer[setting.key]).find((v) => v != null && String(v).trim() !== "");
+        if (raw === undefined) continue;
+        const n = Number(String(raw).trim().replace(",", "."));
+        if (Number.isFinite(n) && n >= 0 && (setting.key !== "full" || n > 0)) value[setting.key] = n;
+        else bad.push(setting.key);
+    }
+    const order = ["orange", "green", "lightBlue", "gold"];
+    for (let i = 1; i < order.length; i++) {
+        if (!(value[order[i]] > value[order[i - 1]])) bad.push(order[i - 1], order[i]);
+    }
+    return { value: bad.length ? null : value, bad: bad.filter((key, i) => bad.indexOf(key) === i) };
+}
+
+const DEFAULTS = limits([]).value;
+
+// The gauge for a USD balance under settings `t` (the defaults if none): "gauge-<colour>-<percent full>", or the plain
+// "gauge" without a balance.
+function gaugeIcon(usd, t) {
     if (usd === null || !Number.isFinite(usd)) return "gauge";
-    const [, color] = BALANCE_COLORS.find(([below]) => usd < below);
-    const level = Math.max(0, Math.min(4, Math.floor((usd / FULL_USD) * 4))) * 25;
+    const s = t || DEFAULTS;
+    const color = COLORS[[s.orange, s.green, s.lightBlue, s.gold].filter((from) => usd >= from).length][0];
+    const level = Math.max(0, Math.min(4, Math.floor((usd / s.full) * 4))) * 25;
     return `gauge-${color}-${level}`;
 }
 
-// The balance pill's text and gauge for a GET /user/balance answer.
-function view(body) {
+// The balance pill's text and gauge for a GET /user/balance answer, under gauge settings `t`.
+function view(body, t) {
     const infos = body && Array.isArray(body.balance_infos) ? body.balance_infos : [];
     if (infos.length === 0) return fail("DeepSeek returned no balance");
     const details = infos.map(
@@ -88,7 +134,7 @@ function view(body) {
     return {
         label: infos.map(money).join(" · "),
         title: `DeepSeek API balance: ${details.join(", ")}.${empty}`,
-        icon: gaugeIcon(usd ? Number(usd.total_balance) : null),
+        icon: gaugeIcon(usd ? Number(usd.total_balance) : null, t),
     };
 }
 
@@ -190,12 +236,13 @@ function gaugeSvg(color, level) {
 function icons() {
     // The plain gauge, for no USD balance, in the theme's colour with the needle straight up.
     const all = { gauge: gaugeSvg("currentColor", 50), moon: MOON, flame: FLAME };
-    for (const [, color, hex] of BALANCE_COLORS) {
+    for (const [color, hex] of COLORS) {
         for (const level of LEVELS) all[`gauge-${color}-${level}`] = gaugeSvg(hex, level);
     }
     return all;
 }
 
 module.exports = {
-    pickKey, view, fail, gaugeIcon, balancePill, ratePill, nextPeakEdge, icons, USAGE_URL, HOLIDAYS_URL, CN_HOLIDAYS,
+    pickKey, view, fail, gaugeIcon, limits, SETTINGS, balancePill, ratePill, nextPeakEdge, icons, USAGE_URL, HOLIDAYS_URL,
+    CN_HOLIDAYS,
 };

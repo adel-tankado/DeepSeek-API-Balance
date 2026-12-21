@@ -4,3 +4,9 @@ version = "0.1.0"
 contract = "1.20"
 description = "DeepSeek API balance with a gauge, and the low or high rate period, above the session composer"
 capabilities = ["network"]
+
+[[stores]]
+name = "thresholds"
+
+[[stores]]
+name = "lastGood"
